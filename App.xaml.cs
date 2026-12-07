@@ -1,4 +1,22 @@
 ﻿using System.Windows;
+using ServiceCenterApp.Data;
+using ServiceCenterApp.Services;
+using ServiceCenterApp.ViewModels;
+using ServiceCenterApp.Views;
+
 namespace ServiceCenterApp;
-/// <summary>Точка запуска приложения WPF.</summary>
-public partial class App : Application { }
+
+/// <summary>Точка сборки зависимостей приложения; SQL не находится в коде окна.</summary>
+public partial class App : Application
+{
+    /// <summary>Создаёт службы, ViewModel и главное представление.</summary>
+    /// <param name="e">Аргументы запуска.</param>
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        var service = new SqlClientService(() => new Database(ServerConfiguration.LoadServer()));
+        var viewModel = new ClientsViewModel(service, new WpfUserInteraction(), new FileErrorLogger());
+        MainWindow = new MainWindow(viewModel);
+        MainWindow.Show();
+    }
+}
