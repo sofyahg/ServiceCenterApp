@@ -14,8 +14,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var service = new SqlClientService(() => new Database(ServerConfiguration.LoadServer()));
-        var viewModel = new ClientsViewModel(service, new WpfUserInteraction(), new FileErrorLogger());
+        var initializer = new ClientDatabaseInitializer();
+        var service = new SqlClientService(
+            () => new Database(ServerConfiguration.LoadServer(), ClientDatabaseInitializer.DatabaseName),
+            initializer.EnsureReadyAsync);
+        var logger = new FileErrorLogger();
+        var clients = new ClientsViewModel(service, new WpfUserInteraction(), logger);
+        var dashboard = new DashboardViewModel(service, logger);
+        var viewModel = new MainViewModel(clients, dashboard, logger);
         MainWindow = new MainWindow(viewModel);
         MainWindow.Show();
     }

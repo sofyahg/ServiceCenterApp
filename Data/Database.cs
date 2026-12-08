@@ -6,7 +6,7 @@ public sealed class Database
 {
     private readonly string connectionString;
     /// <summary>Создаёт доступ к указанной базе.</summary><param name="server">Имя SQL Server.</param><param name="catalog">База.</param>
-    public Database(string server, string catalog = "ServiceCenterCourseDb")
+    public Database(string server, string catalog = ClientDatabaseInitializer.DatabaseName)
     {
         connectionString = new SqlConnectionStringBuilder
         {

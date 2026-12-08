@@ -5,21 +5,28 @@ using ServiceCenterApp.Models;
 
 namespace ServiceCenterApp.Services;
 
-/// <summary>Читает и сохраняет клиентов в существующей базе ServiceCenterCourseDb.</summary>
+/// <summary>Читает и сохраняет клиентов в отдельной базе ServiceCenterAppDb.</summary>
 public sealed class SqlClientService : IClientService
 {
     private readonly Func<Database> createDatabase;
+    private readonly Func<Task> initialize;
 
     /// <summary>Создаёт службу с фабрикой доступа к базе.</summary>
     /// <param name="createDatabase">Создание доступа с актуальным Server.txt.</param>
-    public SqlClientService(Func<Database> createDatabase) => this.createDatabase = createDatabase;
+    /// <param name="initialize">Подготовка выделенной базы перед первым запросом.</param>
+    public SqlClientService(Func<Database> createDatabase, Func<Task> initialize)
+    {
+        this.createDatabase = createDatabase;
+        this.initialize = initialize;
+    }
 
     /// <summary>Читает клиентов без загрузки SQL в код окна.</summary><param name="search">Часть имени или телефона.</param>
     public async Task<IReadOnlyList<Client>> GetClientsAsync(string search)
     {
+        await initialize();
         await using var connection = await createDatabase().OpenAsync();
         using var command = new SqlCommand("""
-            SELECT Id, FullName, Phone FROM dbo.Clients
+            SELECT Id, FullName, Phone FROM service_center.Clients
             WHERE @search=N'' OR CHARINDEX(@search,FullName)>0 OR CHARINDEX(@search,Phone)>0
             ORDER BY FullName,Id;
             """, connection);
@@ -36,10 +43,11 @@ public sealed class SqlClientService : IClientService
     public async Task<Client> SaveClientAsync(Client client)
     {
         client = ClientValidator.Normalize(client);
+        await initialize();
         await using var connection = await createDatabase().OpenAsync();
         string sql = client.Id == 0
-            ? "INSERT dbo.Clients(FullName,Phone) OUTPUT INSERTED.Id VALUES(@name,@phone);"
-            : "UPDATE dbo.Clients SET FullName=@name,Phone=@phone OUTPUT INSERTED.Id WHERE Id=@id;";
+            ? "INSERT service_center.Clients(FullName,Phone) OUTPUT INSERTED.Id VALUES(@name,@phone);"
+            : "UPDATE service_center.Clients SET FullName=@name,Phone=@phone OUTPUT INSERTED.Id WHERE Id=@id;";
         using var command = new SqlCommand(sql, connection);
         command.Parameters.Add("@name", SqlDbType.NVarChar, 150).Value = client.FullName;
         command.Parameters.Add("@phone", SqlDbType.NVarChar, 30).Value = client.Phone;

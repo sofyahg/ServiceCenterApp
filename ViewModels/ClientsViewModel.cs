@@ -17,7 +17,7 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     private Client? original;
     private string fullName = "", phone = "", searchText = "";
     private string statusMessage = "Нажмите «Обновить», чтобы загрузить клиентов.";
-    private bool isBusy, isError;
+    private bool isBusy, isError, nameTouched, phoneTouched;
 
     /// <summary>Создаёт ViewModel с заменяемыми службами.</summary>
     /// <param name="service">Работа с клиентами.</param>
@@ -56,18 +56,18 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     public string FullName
     {
         get => fullName;
-        set { if (SetProperty(ref fullName, value ?? "")) NotifyEditorChanged(); }
+        set { if (SetProperty(ref fullName, value ?? "")) { nameTouched = true; NotifyEditorChanged(); } }
     }
 
     public string Phone
     {
         get => phone;
-        set { if (SetProperty(ref phone, value ?? "")) NotifyEditorChanged(); }
+        set { if (SetProperty(ref phone, value ?? "")) { phoneTouched = true; NotifyEditorChanged(); } }
     }
 
     public string SearchText { get => searchText; set => SetProperty(ref searchText, value ?? ""); }
     public string StatusMessage { get => statusMessage; private set => SetProperty(ref statusMessage, value); }
-    public bool IsError { get => isError; private set => SetProperty(ref isError, value); }
+    public bool IsError { get => isError; private set { if (SetProperty(ref isError, value)) OnPropertyChanged(nameof(IsEmpty)); } }
     public bool IsBusy
     {
         get => isBusy;
@@ -75,6 +75,7 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
         {
             if (!SetProperty(ref isBusy, value)) return;
             OnPropertyChanged(nameof(IsNotBusy));
+            OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(IsListEnabled));
             NotifyCommands();
         }
@@ -87,7 +88,14 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     public string NameError => ClientValidator.NameError(FullName);
     public string PhoneError => ClientValidator.PhoneError(Phone);
     public bool HasErrors => NameError.Length > 0 || PhoneError.Length > 0;
-    public string CountText => $"Клиентов в списке: {Clients.Count}";
+    public string CountText => $"В списке: {Clients.Count}";
+    public bool IsEmpty => Clients.Count == 0 && !IsBusy && !IsError;
+    public string EmptyTitle => string.IsNullOrWhiteSpace(SearchText) ? "Здесь будут ваши клиенты" : "Совпадений нет";
+    public string EmptyDescription => string.IsNullOrWhiteSpace(SearchText) ? "Добавьте первую карточку. Для начала нужны только имя и телефон." : "Попробуйте другую часть имени или номера телефона.";
+    public string DisplayNameError => nameTouched ? NameError : "";
+    public string DisplayPhoneError => phoneTouched ? PhoneError : "";
+    public string SaveButtonText => original is null ? "Добавить клиента" : "Сохранить изменения";
+    public string EditorSubtitle => original is null ? "Начнём с самого важного" : $"Карточка КЛ-{original.Id:0000}";
     public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
 
     /// <summary>Возвращает ошибки поля для стандартной валидации WPF.</summary>
@@ -96,14 +104,22 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     {
         string[] errors = propertyName switch
         {
-            nameof(FullName) => [NameError], nameof(Phone) => [PhoneError],
-            null or "" => [NameError, PhoneError], _ => []
+            nameof(FullName) => [DisplayNameError], nameof(Phone) => [DisplayPhoneError],
+            null or "" => [DisplayNameError, DisplayPhoneError], _ => []
         };
         return errors.Where(x => x.Length > 0).ToArray();
     }
 
     /// <summary>Проверяет возможность закрыть окно без потери ввода.</summary>
     public bool CanClose() => !IsBusy && (!IsDirty || interaction.ConfirmDiscardChanges());
+
+    /// <summary>Подтверждает выход из раздела и отменяет только несохранённый ввод.</summary>
+    public bool TryLeave()
+    {
+        if (IsBusy || !MayDiscard()) return false;
+        LoadEditor(original);
+        return true;
+    }
 
     /// <summary>Загружает список, сохраняя форму при отмене или сбое.</summary>
     private async Task LoadAsync()
@@ -170,6 +186,9 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
         SelectedClient = selected;
         LoadEditor(selected);
         OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyDescription));
     }
 
     /// <summary>Создаёт чистую форму, предварительно подтверждая отказ от изменений.</summary>
@@ -196,11 +215,14 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     private void LoadEditor(Client? client)
     {
         original = client;
+        nameTouched = phoneTouched = false;
         fullName = client?.FullName ?? "";
         phone = client?.Phone ?? "";
         OnPropertyChanged(nameof(FullName));
         OnPropertyChanged(nameof(Phone));
         OnPropertyChanged(nameof(EditorTitle));
+        OnPropertyChanged(nameof(EditorSubtitle));
+        OnPropertyChanged(nameof(SaveButtonText));
         NotifyEditorChanged();
     }
 
@@ -211,6 +233,7 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     private void NotifyEditorChanged()
     {
         OnPropertyChanged(nameof(NameError)); OnPropertyChanged(nameof(PhoneError));
+        OnPropertyChanged(nameof(DisplayNameError)); OnPropertyChanged(nameof(DisplayPhoneError));
         OnPropertyChanged(nameof(HasErrors)); OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(IsListEnabled));
         ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(nameof(FullName)));
@@ -234,6 +257,6 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
         IsError = true;
         StatusMessage = exception is ArgumentException
             ? exception.Message
-            : "Не удалось выполнить операцию. Проверьте SQL Server, Server.txt и базу ServiceCenterCourseDb, затем повторите. Подробности: %LOCALAPPDATA%/ServiceCenterApp/errors.log.";
+            : "Не удалось выполнить операцию. Проверьте SQL Server, Server.txt и базу ServiceCenterAppDb, затем повторите. Подробности: %LOCALAPPDATA%/ServiceCenterApp/errors.log.";
     }
 }

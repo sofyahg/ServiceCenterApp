@@ -7,12 +7,12 @@ namespace ServiceCenterApp.Views;
 /// <summary>Представление раздела клиентов: только события жизненного цикла окна.</summary>
 public partial class MainWindow : Window
 {
-    private readonly ClientsViewModel viewModel;
+    private readonly MainViewModel viewModel;
     private bool initialized;
 
     /// <summary>Создаёт окно и задаёт источник привязок.</summary>
     /// <param name="viewModel">Состояние и команды раздела клиентов.</param>
-    public MainWindow(ClientsViewModel viewModel)
+    public MainWindow(MainViewModel viewModel)
     {
         InitializeComponent();
         this.viewModel = viewModel;
@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     {
         if (initialized) return;
         initialized = true;
-        await viewModel.LoadCommand.ExecuteAsync();
+        await viewModel.HomeCommand.ExecuteAsync();
     }
 
     /// <summary>Предотвращает закрытие во время записи или потерю несохранённого ввода.</summary>
