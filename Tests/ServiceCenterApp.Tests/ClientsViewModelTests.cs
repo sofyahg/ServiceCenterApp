@@ -1,10 +1,9 @@
-using ServiceCenterApp.Models;
+﻿using ServiceCenterApp.Models;
 using ServiceCenterApp.Services;
 using ServiceCenterApp.ViewModels;
 using Xunit;
 
 namespace ServiceCenterApp.Tests;
-
 /// <summary>Проверяет работу команд и защиту пользовательского ввода без настоящей базы.</summary>
 public sealed class ClientsViewModelTests
 {
@@ -63,7 +62,10 @@ public sealed class ClientsViewModelTests
     [Fact]
     public async Task FailedSaveKeepsInput()
     {
-        var service = new FakeService { FailSave = true };
+        var service = new FakeService
+        {
+            FailSave = true
+        };
         var vm = Create(service);
         vm.FullName = "Несохранённый клиент";
         vm.Phone = "12345";
@@ -78,7 +80,10 @@ public sealed class ClientsViewModelTests
     [Fact]
     public async Task RefreshFailureAfterSaveDoesNotDuplicateInsert()
     {
-        var service = new FakeService { FailLoad = true };
+        var service = new FakeService
+        {
+            FailLoad = true
+        };
         var vm = Create(service);
         vm.FullName = "Клиент";
         vm.Phone = "12345";
@@ -94,7 +99,10 @@ public sealed class ClientsViewModelTests
     [Fact]
     public void RefusedDiscardKeepsInput()
     {
-        var interaction = new FakeInteraction { AllowDiscard = false };
+        var interaction = new FakeInteraction
+        {
+            AllowDiscard = false
+        };
         var vm = Create(new FakeService(), interaction);
         vm.FullName = "Не терять";
         vm.NewCommand.Execute(null);
@@ -148,7 +156,10 @@ public sealed class ClientsViewModelTests
     public async Task BusyStateBlocksDuplicateLoadAndClose()
     {
         var pending = new TaskCompletionSource<IReadOnlyList<Client>>();
-        var service = new FakeService { PendingLoad = pending.Task };
+        var service = new FakeService
+        {
+            PendingLoad = pending.Task
+        };
         var vm = Create(service);
         Task first = vm.LoadCommand.ExecuteAsync();
         Assert.True(vm.IsBusy);
@@ -162,10 +173,8 @@ public sealed class ClientsViewModelTests
     }
 
     /// <summary>Создаёт ViewModel с тестовыми зависимостями.</summary>
-    /// <param name="service">Подмена хранилища.</param><param name="interaction">Подмена диалогов.</param>
-    private static ClientsViewModel Create(FakeService service, FakeInteraction? interaction = null) =>
-        new(service, interaction ?? new FakeInteraction(), new FakeLogger());
-
+    /// <param name = "service">Подмена хранилища.</param><param name = "interaction">Подмена диалогов.</param>
+    private static ClientsViewModel Create(FakeService service, FakeInteraction? interaction = null) => new(service, interaction ?? new FakeInteraction(), new FakeLogger());
     /// <summary>Хранилище в памяти для проверки поведения ViewModel.</summary>
     private sealed class FakeService : IClientService
     {
@@ -178,23 +187,27 @@ public sealed class ClientsViewModelTests
         public Client? LastSaved { get; private set; }
         public Task<IReadOnlyList<Client>>? PendingLoad { get; set; }
 
-        /// <summary>Возвращает найденные карточки либо имитирует сбой.</summary><param name="search">Поиск.</param>
+        /// <summary>Возвращает найденные карточки либо имитирует сбой.</summary><param name = "search">Поиск.</param>
         public Task<IReadOnlyList<Client>> GetClientsAsync(string search)
         {
             LoadCount++;
             LastSearch = search;
-            if (FailLoad) throw new InvalidOperationException("Имитируем недоступный сервер.");
-            return PendingLoad ?? Task.FromResult<IReadOnlyList<Client>>(Items.Where(x =>
-                x.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) || x.Phone.Contains(search)).ToArray());
+            if (FailLoad)
+                throw new InvalidOperationException("Имитируем недоступный сервер.");
+            return PendingLoad ?? Task.FromResult<IReadOnlyList<Client>>(Items.Where(x => x.FullName.Contains(search, StringComparison.OrdinalIgnoreCase) || x.Phone.Contains(search)).ToArray());
         }
 
-        /// <summary>Сохраняет карточку в памяти либо имитирует сбой.</summary><param name="client">Карточка.</param>
+        /// <summary>Сохраняет карточку в памяти либо имитирует сбой.</summary><param name = "client">Карточка.</param>
         public Task<Client> SaveClientAsync(Client client)
         {
-            if (FailSave) throw new InvalidOperationException("Имитируем сбой сохранения.");
+            if (FailSave)
+                throw new InvalidOperationException("Имитируем сбой сохранения.");
             client = ClientValidator.Normalize(client);
             SaveCount++;
-            client = client with { Id = client.Id == 0 ? Items.Max(x => x.Id) + 1 : client.Id };
+            client = client with
+            {
+                Id = client.Id == 0 ? Items.Max(x => x.Id) + 1 : client.Id
+            };
             Items.RemoveAll(x => x.Id == client.Id);
             Items.Add(client);
             LastSaved = client;
@@ -206,16 +219,21 @@ public sealed class ClientsViewModelTests
     private sealed class FakeInteraction : IUserInteraction
     {
         public bool AllowDiscard { get; set; } = true;
+
         /// <summary>Возвращает заданный ответ пользователя.</summary>
         public bool ConfirmDiscardChanges() => AllowDiscard;
         /// <summary>В тестах окно не открывается.</summary>
-        public void ShowAbout() { }
+        public void ShowAbout()
+        {
+        }
     }
 
     /// <summary>Журнал-заглушка для изоляции тестов от файлов.</summary>
     private sealed class FakeLogger : IErrorLogger
     {
-        /// <summary>Игнорирует тестовую ошибку.</summary><param name="exception">Ошибка.</param>
-        public void Log(Exception exception) { }
+        /// <summary>Игнорирует тестовую ошибку.</summary><param name = "exception">Ошибка.</param>
+        public void Log(Exception exception)
+        {
+        }
     }
 }

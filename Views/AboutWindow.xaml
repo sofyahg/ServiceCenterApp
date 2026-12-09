@@ -8,7 +8,7 @@
             <Border Height="1" Background="{StaticResource Line}" Margin="0,22"/>
             <TextBlock Text="ВЫПОЛНИЛА" Style="{StaticResource Caption}" FontSize="10"/>
             <TextBlock Text="Хамидуллина Софья Маратовна" FontWeight="SemiBold" Margin="0,6,0,18"/>
-            <TextBlock Text="C#  ·  WPF  ·  SQL Server" Style="{StaticResource Caption}"/>
+            <TextBlock Style="{StaticResource Caption}"><Run Text="C#"/><Run Language="ru-ru" Text=","/><Run Text="  WPF"/><Run Language="ru-ru" Text=","/><Run Text="  SQL Server"/></TextBlock>
         </StackPanel>
         <Button Grid.Row="2" Content="Понятно" IsCancel="True" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Right" MinWidth="110"/>
     </Grid>

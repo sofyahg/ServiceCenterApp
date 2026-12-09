@@ -6,7 +6,6 @@ using ServiceCenterApp.Models;
 using ServiceCenterApp.Services;
 
 namespace ServiceCenterApp.ViewModels;
-
 /// <summary>Состояние и команды раздела клиентов. Не обращается к элементам окна.</summary>
 public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
 {
@@ -18,11 +17,10 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     private string fullName = "", phone = "", searchText = "";
     private string statusMessage = "Нажмите «Обновить», чтобы загрузить клиентов.";
     private bool isBusy, isError, nameTouched, phoneTouched;
-
     /// <summary>Создаёт ViewModel с заменяемыми службами.</summary>
-    /// <param name="service">Работа с клиентами.</param>
-    /// <param name="interaction">Диалоги.</param>
-    /// <param name="logger">Журнал ошибок.</param>
+    /// <param name = "service">Работа с клиентами.</param>
+    /// <param name = "interaction">Диалоги.</param>
+    /// <param name = "logger">Журнал ошибок.</param>
     public ClientsViewModel(IClientService service, IUserInteraction interaction, IErrorLogger logger)
     {
         this.service = service;
@@ -49,31 +47,57 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
         get => selectedClient;
         set
         {
-            if (SetProperty(ref selectedClient, value)) LoadEditor(value);
+            if (SetProperty(ref selectedClient, value))
+                LoadEditor(value);
         }
     }
 
     public string FullName
     {
         get => fullName;
-        set { if (SetProperty(ref fullName, value ?? "")) { nameTouched = true; NotifyEditorChanged(); } }
+        set
+        {
+            if (SetProperty(ref fullName, value ?? ""))
+            {
+                nameTouched = true;
+                NotifyEditorChanged();
+            }
+        }
     }
 
     public string Phone
     {
         get => phone;
-        set { if (SetProperty(ref phone, value ?? "")) { phoneTouched = true; NotifyEditorChanged(); } }
+        set
+        {
+            if (SetProperty(ref phone, value ?? ""))
+            {
+                phoneTouched = true;
+                NotifyEditorChanged();
+            }
+        }
     }
 
     public string SearchText { get => searchText; set => SetProperty(ref searchText, value ?? ""); }
     public string StatusMessage { get => statusMessage; private set => SetProperty(ref statusMessage, value); }
-    public bool IsError { get => isError; private set { if (SetProperty(ref isError, value)) OnPropertyChanged(nameof(IsEmpty)); } }
+
+    public bool IsError
+    {
+        get => isError;
+        private set
+        {
+            if (SetProperty(ref isError, value))
+                OnPropertyChanged(nameof(IsEmpty));
+        }
+    }
+
     public bool IsBusy
     {
         get => isBusy;
         private set
         {
-            if (!SetProperty(ref isBusy, value)) return;
+            if (!SetProperty(ref isBusy, value))
+                return;
             OnPropertyChanged(nameof(IsNotBusy));
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(IsListEnabled));
@@ -96,27 +120,29 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     public string DisplayPhoneError => phoneTouched ? PhoneError : "";
     public string SaveButtonText => original is null ? "Добавить клиента" : "Сохранить изменения";
     public string EditorSubtitle => original is null ? "Начнём с самого важного" : $"Карточка КЛ-{original.Id:0000}";
-    public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
 
+    public event EventHandler<DataErrorsChangedEventArgs>? ErrorsChanged;
     /// <summary>Возвращает ошибки поля для стандартной валидации WPF.</summary>
-    /// <param name="propertyName">Имя поля или null для всех ошибок.</param>
+    /// <param name = "propertyName">Имя поля или null для всех ошибок.</param>
     public IEnumerable GetErrors(string? propertyName)
     {
         string[] errors = propertyName switch
         {
-            nameof(FullName) => [DisplayNameError], nameof(Phone) => [DisplayPhoneError],
-            null or "" => [DisplayNameError, DisplayPhoneError], _ => []
+            nameof(FullName) => [DisplayNameError],
+            nameof(Phone) => [DisplayPhoneError],
+            null or "" => [DisplayNameError, DisplayPhoneError],
+            _ => []
         };
         return errors.Where(x => x.Length > 0).ToArray();
     }
 
     /// <summary>Проверяет возможность закрыть окно без потери ввода.</summary>
     public bool CanClose() => !IsBusy && (!IsDirty || interaction.ConfirmDiscardChanges());
-
     /// <summary>Подтверждает выход из раздела и отменяет только несохранённый ввод.</summary>
     public bool TryLeave()
     {
-        if (IsBusy || !MayDiscard()) return false;
+        if (IsBusy || !MayDiscard())
+            return false;
         LoadEditor(original);
         return true;
     }
@@ -124,7 +150,8 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     /// <summary>Загружает список, сохраняя форму при отмене или сбое.</summary>
     private async Task LoadAsync()
     {
-        if (!MayDiscard()) return;
+        if (!MayDiscard())
+            return;
         IsBusy = true;
         IsError = false;
         StatusMessage = "Загрузка клиентов...";
@@ -134,13 +161,17 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
             ReplaceClients(items, null);
             StatusMessage = items.Count == 0 ? "Клиенты не найдены. Можно добавить новую карточку." : $"Загружено клиентов: {items.Count}.";
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>Сбрасывает фильтр и загружает список.</summary>
     private async Task ResetSearchAsync()
     {
-        if (!MayDiscard()) return;
+        if (!MayDiscard())
+            return;
         // Отказ от изменений уже подтверждён; повторный вопрос не требуется.
         LoadEditor(SelectedClient);
         SearchText = "";
@@ -161,9 +192,7 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
             {
                 var items = await service.GetClientsAsync(SearchText);
                 ReplaceClients(items, saved);
-                StatusMessage = items.Any(c => c.Id == saved.Id)
-                    ? $"Клиент № {saved.Id} сохранён."
-                    : $"Клиент № {saved.Id} сохранён, но не подходит под поиск. Нажмите «Сбросить поиск».";
+                StatusMessage = items.Any(c => c.Id == saved.Id) ? $"Клиент № {saved.Id} сохранён." : $"Клиент № {saved.Id} сохранён, но не подходит под поиск. Нажмите «Сбросить поиск».";
             }
             catch (Exception ex)
             {
@@ -172,16 +201,20 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
                 StatusMessage = $"Клиент № {saved.Id} сохранён, но список не обновился. Нажмите «Обновить».";
             }
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>Обновляет отображаемую коллекцию после успешного запроса.</summary>
-    /// <param name="items">Новый список.</param><param name="prefer">Карточка, которую следует выбрать.</param>
+    /// <param name = "items">Новый список.</param><param name = "prefer">Карточка, которую следует выбрать.</param>
     private void ReplaceClients(IReadOnlyList<Client> items, Client? prefer)
     {
         SelectedClient = null;
         Clients.Clear();
-        foreach (var item in items) Clients.Add(item);
+        foreach (var item in items)
+            Clients.Add(item);
         var selected = items.FirstOrDefault(c => c.Id == prefer?.Id);
         SelectedClient = selected;
         LoadEditor(selected);
@@ -194,7 +227,8 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     /// <summary>Создаёт чистую форму, предварительно подтверждая отказ от изменений.</summary>
     private void NewClient()
     {
-        if (!MayDiscard()) return;
+        if (!MayDiscard())
+            return;
         SelectedClient = null;
         LoadEditor(null);
         IsError = false;
@@ -204,14 +238,15 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     /// <summary>Возвращает сохранённые значения карточки.</summary>
     private void CancelEdit()
     {
-        if (!MayDiscard()) return;
+        if (!MayDiscard())
+            return;
         LoadEditor(original);
         IsError = false;
         StatusMessage = "Несохранённые изменения отменены.";
     }
 
     /// <summary>Заполняет форму без последовательного промежуточного изменения её полей.</summary>
-    /// <param name="client">Сохранённая карточка или null.</param>
+    /// <param name = "client">Сохранённая карточка или null.</param>
     private void LoadEditor(Client? client)
     {
         original = client;
@@ -228,13 +263,15 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
 
     /// <summary>Проверяет согласие пользователя на сброс ввода.</summary>
     private bool MayDiscard() => !IsDirty || interaction.ConfirmDiscardChanges();
-
     /// <summary>Уведомляет об ошибках и зависимых свойствах формы.</summary>
     private void NotifyEditorChanged()
     {
-        OnPropertyChanged(nameof(NameError)); OnPropertyChanged(nameof(PhoneError));
-        OnPropertyChanged(nameof(DisplayNameError)); OnPropertyChanged(nameof(DisplayPhoneError));
-        OnPropertyChanged(nameof(HasErrors)); OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(NameError));
+        OnPropertyChanged(nameof(PhoneError));
+        OnPropertyChanged(nameof(DisplayNameError));
+        OnPropertyChanged(nameof(DisplayPhoneError));
+        OnPropertyChanged(nameof(HasErrors));
+        OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(IsListEnabled));
         ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(nameof(FullName)));
         ErrorsChanged?.Invoke(this, new DataErrorsChangedEventArgs(nameof(Phone)));
@@ -244,19 +281,20 @@ public sealed class ClientsViewModel : ObservableObject, INotifyDataErrorInfo
     /// <summary>Обновляет доступность действий после изменения формы или состояния загрузки.</summary>
     private void NotifyCommands()
     {
-        LoadCommand.NotifyCanExecuteChanged(); SaveCommand.NotifyCanExecuteChanged();
-        ResetSearchCommand.NotifyCanExecuteChanged(); NewCommand.NotifyCanExecuteChanged();
-        CancelCommand.NotifyCanExecuteChanged(); AboutCommand.NotifyCanExecuteChanged();
+        LoadCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
+        ResetSearchCommand.NotifyCanExecuteChanged();
+        NewCommand.NotifyCanExecuteChanged();
+        CancelCommand.NotifyCanExecuteChanged();
+        AboutCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Показывает понятную ошибку, оставляя введённые данные в форме.</summary>
-    /// <param name="exception">Ошибка операции.</param>
+    /// <param name = "exception">Ошибка операции.</param>
     private void ReportError(Exception exception)
     {
         logger.Log(exception);
         IsError = true;
-        StatusMessage = exception is ArgumentException
-            ? exception.Message
-            : "Не удалось выполнить операцию. Проверьте SQL Server, Server.txt и базу ServiceCenterAppDb, затем повторите. Подробности: %LOCALAPPDATA%/ServiceCenterApp/errors.log.";
+        StatusMessage = exception is ArgumentException ? exception.Message : "Не удалось выполнить операцию. Проверьте SQL Server, Server.txt и базу ServiceCenterAppDb, затем повторите. Подробности: %LOCALAPPDATA%/ServiceCenterApp/errors.log.";
     }
 }
