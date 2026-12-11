@@ -34,10 +34,10 @@ public sealed class WorkspaceViewModel : ScreenViewModel
         currentPage = Overview;
         HomeCommand = Command(() => NavigateAsync(Overview), () => !ChildBusy);
         ClientsCommand = Command(() => NavigateAsync(Clients), () => CanManage && !ChildBusy);
-        DevicesCommand = Command(() => NavigateAsync(Devices), () => CanManage && !ChildBusy);
+        DevicesCommand = Command(() => NavigateAsync(Devices), () => CanUseDevices && !ChildBusy);
         RequestsCommand = Command(() => NavigateAsync(Requests), () => !ChildBusy);
         EmployeesCommand = Command(() => NavigateAsync(Employees), () => IsAdmin && !ChildBusy);
-        ReportsCommand = Command(() => NavigateAsync(Reports), () => !ChildBusy);
+        ReportsCommand = Command(() => NavigateAsync(Reports), () => !IsCustomer && !ChildBusy);
         NewClientCommand = Command(async () =>
         {
             if (await NavigateAsync(Clients))
@@ -49,7 +49,7 @@ public sealed class WorkspaceViewModel : ScreenViewModel
                 return;
             if (await dialogs.EditRequestAsync(null))
                 await ReloadCurrentAsync();
-        }, () => CanManage && !ChildBusy);
+        }, () => CanCreate && !ChildBusy);
         RefreshCommand = Command(ReloadCurrentAsync, () => !ChildBusy);
         PasswordCommand = Command(dialogs.ChangePasswordAsync, () => !ChildBusy);
         AboutCommand = ActionCommand(interaction.ShowAbout, () => !ChildBusy);
@@ -80,10 +80,10 @@ public sealed class WorkspaceViewModel : ScreenViewModel
             ObservableObject page = InitialState.Page switch
             {
                 "Clients" when CanManage => Clients,
-                "Devices" when CanManage => Devices,
+                "Devices" when CanUseDevices => Devices,
                 "Requests" => Requests,
                 "Employees" when IsAdmin => Employees,
-                "Reports" => Reports,
+                "Reports" when !IsCustomer => Reports,
                 _ => Overview
             };
             await NavigateAsync(page);
@@ -132,10 +132,17 @@ public sealed class WorkspaceViewModel : ScreenViewModel
     public bool IsReports => CurrentPage == Reports;
     public bool CanManage => session.Current != null && WorkflowRules.IsCoordinator(session.Current.Role);
     public bool IsAdmin => session.Current?.Role == UserRole.Administrator;
+    public bool IsCustomer => session.Current?.Role == UserRole.Customer;
+    public bool IsStaff => !IsCustomer;
+    public bool CanUseDevices => CanManage || IsCustomer;
+    public bool CanCreate => CanManage || IsCustomer;
+    public string RequestNavLabel => IsCustomer ? "Мои заявки" : "Заявки";
+    public string DeviceNavLabel => IsCustomer ? "Мой инструмент" : "Инструменты";
+    public string NewRequestLabel => IsCustomer ? "Оставить заявку" : "Заявка от клиента";
     public string UserName => session.Current?.DisplayName ?? "";
     public string RoleName => session.Current == null ? "" : Labels.Role(session.Current.Role);
-    public string PageTitle => IsHome ? "Рабочий стол" : IsClients ? "Клиенты" : IsDevices ? "Устройства" : IsRequests ? "Заявки" : IsEmployees ? "Сотрудники" : "Отчёты";
-    public string PageSubtitle => IsHome ? "Сервисный центр под контролем" : IsClients ? "Контакты и карточки ваших клиентов" : IsDevices ? "Техника, принятая в сервисный центр" : IsRequests ? (CanManage ? "Приём, ремонт и выдача устройств" : "Назначенные вам ремонты") : IsEmployees ? "Учётные записи и роли сотрудников" : "Показатели по периоду приёма заявок";
+    public string PageTitle => IsHome ? (IsCustomer ? "Мой сервис" : "Рабочий стол") : IsClients ? "Клиенты" : IsDevices ? DeviceNavLabel : IsRequests ? RequestNavLabel : IsEmployees ? "Сотрудники" : "Отчёты";
+    public string PageSubtitle => IsCustomer ? "Только ваши инструменты и обращения. Для актуального статуса нажмите «Обновить»." : IsHome ? "Ремонт инструментов · приём, диагностика, выдача" : IsClients ? "Контакты и карточки клиентов" : IsDevices ? "Инструменты и их владельцы" : IsRequests ? (CanManage ? "Отправленные обращения и принятые инструменты" : "Назначенные вам ремонты") : IsEmployees ? "Учётные записи и роли сотрудников" : "Показатели по периоду обращений";
     public string TodayLabel => DateTime.Today.ToString("d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("ru-RU"));
     public string ActiveStatus => IsError ? StatusMessage : IsClients ? Clients.StatusMessage : CurrentPage is ScreenViewModel screen ? screen.StatusMessage : StatusMessage;
     public bool ActiveError => IsError || (IsClients ? Clients.IsError : CurrentPage is ScreenViewModel screen && screen.IsError);

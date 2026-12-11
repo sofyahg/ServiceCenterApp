@@ -25,13 +25,14 @@ public sealed class SqlClientService : IClientService
     {
         await initialize();
         await using var connection = await createDatabase().OpenAsync();
-        await authorization.RequireAsync(connection, null, UserRole.Administrator, UserRole.Receptionist);
+        var user = await authorization.RequireAsync(connection, null, UserRole.Administrator, UserRole.Receptionist, UserRole.Customer);
         using var command = new SqlCommand("""
             SELECT Id, FullName, Phone FROM service_center.Clients
-            WHERE @search=N'' OR CHARINDEX(@search,FullName)>0 OR CHARINDEX(@search,Phone)>0
+            WHERE (@owner=0 OR Id=@owner) AND (@search=N'' OR CHARINDEX(@search,FullName)>0 OR CHARINDEX(@search,Phone)>0)
             ORDER BY FullName,Id;
             """, connection);
         command.Parameters.Add("@search", SqlDbType.NVarChar, 150).Value = search.Trim();
+        command.Parameters.AddWithValue("@owner", user.Role == UserRole.Customer ? user.ClientId ?? throw new SessionExpiredException() : 0);
         using var reader = await command.ExecuteReaderAsync();
         var clients = new List<Client>();
         while (await reader.ReadAsync())

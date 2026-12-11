@@ -5,6 +5,12 @@ public interface IRequestState
     IReadOnlyList<RepairStatus> Next { get; }
 }
 
+/// <summary>Онлайн-обращение ожидает физического приёма инструмента.</summary>
+public sealed class SubmittedRequestState : IRequestState
+{
+    public IReadOnlyList<RepairStatus> Next => [RepairStatus.New, RepairStatus.Cancelled];
+}
+
 /// <summary>Заявка принята.</summary>
 public sealed class NewRequestState : IRequestState
 {
@@ -41,6 +47,7 @@ public static class WorkflowRules
     /// <summary>Выбирает поведение состояния.</summary><param name = "status">Текущий статус.</param>
     public static IRequestState State(RepairStatus status) => status switch
     {
+        RepairStatus.Submitted => new SubmittedRequestState(),
         RepairStatus.New => new NewRequestState(),
         RepairStatus.Diagnosis => new DiagnosisRequestState(),
         RepairStatus.Repair => new RepairRequestState(),
@@ -78,6 +85,20 @@ public static class WorkflowRules
     /// <param name = "user">Проверенный сотрудник.</param><param name = "before">Исходная заявка.</param><param name = "edit">Изменения.</param>
     public static void ValidateRequest(AuthenticatedUser user, RepairRequest? before, RequestEdit edit)
     {
+        if (user.Role == UserRole.Customer)
+        {
+            if (before == null)
+            {
+                if (edit.Status != RepairStatus.Submitted || edit.MasterId != null || edit.EstimatedCost != null || edit.FinalCost != null || edit.Diagnosis != "" || edit.WorkDescription != "")
+                    throw new UnauthorizedAccessException("Клиент отправляет только описание поломки своего инструмента.");
+            }
+            else
+            {
+                if (before.Status != RepairStatus.Submitted || edit.Status != RepairStatus.Cancelled || edit.DeviceId != before.DeviceId || edit.MasterId != before.MasterId || edit.Problem != before.Problem || edit.Diagnosis != before.Diagnosis || edit.WorkDescription != before.WorkDescription || edit.EstimatedCost != before.EstimatedCost || edit.FinalCost != before.FinalCost)
+                    throw new UnauthorizedAccessException("Можно отменить только своё обращение, ещё не принятое в сервис.");
+            }
+        }
+
         if (!Enum.IsDefined(edit.Status))
             throw new ArgumentException("Неизвестный статус.");
         if (edit.DeviceId <= 0)
@@ -89,9 +110,9 @@ public static class WorkflowRules
         CheckCost(edit.FinalCost);
         if (before == null)
         {
-            if (!IsCoordinator(user.Role))
+            if (!IsCoordinator(user.Role) && user.Role != UserRole.Customer)
                 throw new UnauthorizedAccessException("Создавать заявки может только приёмщик или администратор.");
-            if (edit.Status != RepairStatus.New)
+            if (edit.Status != (user.Role == UserRole.Customer ? RepairStatus.Submitted : RepairStatus.New))
                 throw new ArgumentException("Новая заявка получает статус «Новая».");
         }
         else
@@ -104,6 +125,8 @@ public static class WorkflowRules
                 throw new ArgumentException("Этот переход статуса запрещён.");
             if (user.Role == UserRole.Master)
             {
+                if (before.Status == RepairStatus.Submitted)
+                    throw new UnauthorizedAccessException("Сначала приёмщик должен принять инструмент в сервис.");
                 if (before.MasterId != user.Id)
                     throw new UnauthorizedAccessException("Заявка назначена другому мастеру.");
                 if (before.Status == RepairStatus.Ready || edit.Status is RepairStatus.Closed or RepairStatus.Cancelled)

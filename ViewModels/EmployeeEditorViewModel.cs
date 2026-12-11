@@ -24,6 +24,29 @@ public sealed class EmployeeEditorViewModel : EditorViewModel
 
         SaveCommand = Command(async () =>
         {
+            string error = PasswordHasher.GetLoginValidationError(Login);
+            if (error.Length > 0)
+            {
+                ShowValidationError(error);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(DisplayName) || DisplayName.Trim().Length > 150)
+            {
+                ShowValidationError("Укажите Ф. И. О. сотрудника: от 1 до 150 символов.");
+                return;
+            }
+
+            if (original == null || NewPassword.Length > 0)
+            {
+                error = PasswordHasher.GetValidationError(NewPassword);
+                if (error.Length > 0)
+                {
+                    ShowValidationError(error);
+                    return;
+                }
+            }
+
             await auth.SaveEmployeeAsync(new(original?.Id ?? 0, Login, DisplayName, Role, IsActive, NewPassword));
             NewPassword = "";
             Finish();
@@ -51,8 +74,25 @@ public sealed class PasswordViewModel : EditorViewModel
     {
         SaveCommand = Command(async () =>
         {
+            if (string.IsNullOrEmpty(OldPassword))
+            {
+                ShowValidationError("Введите текущий пароль.");
+                return;
+            }
+
+            string error = PasswordHasher.GetValidationError(NewPassword);
+            if (error.Length > 0)
+            {
+                ShowValidationError(error);
+                return;
+            }
+
             if (NewPassword != RepeatPassword)
-                throw new ArgumentException("Новые пароли не совпадают.");
+            {
+                ShowValidationError("Новые пароли не совпадают.");
+                return;
+            }
+
             await auth.ChangePasswordAsync(OldPassword, NewPassword);
             old = password = repeat = "";
             Finish();

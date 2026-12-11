@@ -66,6 +66,13 @@ public abstract class ScreenViewModel : ObservableObject
         return cmd;
     }
 
+    /// <summary>Показывает обычную ошибку ввода прямо в форме без исключения и записи секрета в журнал.</summary><param name = "message">Понятная подсказка.</param>
+    protected void ShowValidationError(string message)
+    {
+        IsError = true;
+        StatusMessage = message;
+    }
+
     /// <summary>Показывает ошибку и сохраняет технические детали в журнале.</summary><param name = "error">Исключение.</param>
     protected void ReportError(Exception error)
     {

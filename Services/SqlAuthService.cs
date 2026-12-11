@@ -12,6 +12,41 @@ public sealed class SqlAuthService : IAuthService
     private readonly AuthorizationGate authorization;
     private readonly UserSession session;
     private static readonly PasswordDigest Dummy = new(new byte[32], new byte[32], PasswordHasher.DefaultIterations);
+    /// <summary>Атомарная регистрация: новая карточка владельца и кабинет. Совпадение телефона не даёт доступ к чужим ремонтам.</summary>
+    public async Task<AuthenticatedUser> RegisterCustomerAsync(string login, string name, string phone, string password)
+    {
+        login = PasswordHasher.NormalizeLogin(login);
+        var client = ClientValidator.Normalize(new(0, name, phone));
+        var digest = await PasswordHasher.HashAsync(password);
+        await initialize();
+        await using var c = await createDatabase().OpenAsync();
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        using var configured = new SqlCommand("SELECT COUNT(*) FROM service_center.Users WITH(UPDLOCK,HOLDLOCK) WHERE Role=N'Administrator' AND IsActive=1", c, tx);
+        if (Convert.ToInt32(await configured.ExecuteScalarAsync()) == 0)
+            throw new ArgumentException("Сначала сотрудник сервиса должен выполнить первоначальную настройку.");
+        using var exists = new SqlCommand("SELECT COUNT(*) FROM service_center.Users WITH(UPDLOCK,HOLDLOCK) WHERE Login=@login", c, tx);
+        exists.Parameters.AddWithValue("@login", login);
+        if (Convert.ToInt32(await exists.ExecuteScalarAsync()) != 0)
+            throw new ArgumentException("Этот логин уже занят. Выберите другой.");
+        using var addClient = new SqlCommand("INSERT service_center.Clients(FullName,Phone) OUTPUT INSERTED.Id VALUES(@name,@phone)", c, tx);
+        addClient.Parameters.AddWithValue("@name", client.FullName);
+        addClient.Parameters.AddWithValue("@phone", client.Phone);
+        int clientId = Convert.ToInt32(await addClient.ExecuteScalarAsync());
+        using var addUser = new SqlCommand("INSERT service_center.Users(Login,DisplayName,PasswordHash,PasswordSalt,PasswordIterations,Role,ClientId) OUTPUT INSERTED.Id,INSERTED.SecurityStamp VALUES(@login,@name,@hash,@salt,@iterations,N'Customer',@client)", c, tx);
+        SetCredentials(addUser, login, client.FullName, digest);
+        addUser.Parameters.AddWithValue("@client", clientId);
+        AuthenticatedUser user;
+        using (var r = await addUser.ExecuteReaderAsync())
+        {
+            await r.ReadAsync();
+            user = new(r.GetInt32(0), login, client.FullName, UserRole.Customer, r.GetGuid(1), clientId);
+        }
+
+        tx.Commit();
+        session.Start(user);
+        return user;
+    }
+
     /// <summary>Создаёт службу авторизации.</summary><param name = "createDatabase">База.</param><param name = "initialize">Миграция.</param><param name = "authorization">Проверка прав.</param><param name = "session">Сессия.</param>
     public SqlAuthService(Func<Database> createDatabase, Func<Task> initialize, AuthorizationGate authorization, UserSession session)
     {
@@ -35,7 +70,7 @@ public sealed class SqlAuthService : IAuthService
     {
         login = PasswordHasher.NormalizeLogin(login);
         name = WorkflowRules.Required(name, "Ф. И. О.", 150);
-        var digest = await Task.Run(() => PasswordHasher.Hash(password));
+        var digest = await PasswordHasher.HashAsync(password);
         await initialize();
         await using var c = await createDatabase().OpenAsync();
         using var tx = c.BeginTransaction(IsolationLevel.Serializable);
@@ -68,9 +103,10 @@ public sealed class SqlAuthService : IAuthService
         await initialize();
         await using var c = await createDatabase().OpenAsync();
         using var tx = c.BeginTransaction();
-        using var get = new SqlCommand("SELECT Id,DisplayName,Role,IsActive,SecurityStamp,PasswordHash,PasswordSalt,PasswordIterations,FailedAttempts,LockedUntilUtc FROM service_center.Users WITH(UPDLOCK,ROWLOCK) WHERE Login=@login", c, tx);
+        using var get = new SqlCommand("SELECT Id,DisplayName,Role,IsActive,SecurityStamp,PasswordHash,PasswordSalt,PasswordIterations,FailedAttempts,LockedUntilUtc,ClientId FROM service_center.Users WITH(UPDLOCK,ROWLOCK) WHERE Login=@login", c, tx);
         get.Parameters.Add("@login", SqlDbType.NVarChar, 60).Value = login;
         int id = 0, attempts = 0;
+        int? clientId = null;
         string name = "";
         UserRole role = default;
         bool active = false;
@@ -88,6 +124,7 @@ public sealed class SqlAuthService : IAuthService
                 digest = new((byte[])r[5], (byte[])r[6], r.GetInt32(7));
                 attempts = r.GetInt32(8);
                 locked = r.IsDBNull(9) ? null : r.GetDateTime(9);
+                clientId = r.IsDBNull(10) ? null : r.GetInt32(10);
             }
 
         bool matches = await Task.Run(() => PasswordHasher.Verify(password, digest));
@@ -113,7 +150,7 @@ public sealed class SqlAuthService : IAuthService
         reset.Parameters.AddWithValue("@id", id);
         await reset.ExecuteNonQueryAsync();
         tx.Commit();
-        var user = new AuthenticatedUser(id, login, name, role, stamp);
+        var user = new AuthenticatedUser(id, login, name, role, stamp, clientId);
         session.Start(user);
         return user;
     }
@@ -124,7 +161,7 @@ public sealed class SqlAuthService : IAuthService
         await initialize();
         await using var c = await createDatabase().OpenAsync();
         await authorization.RequireAsync(c, null, UserRole.Administrator);
-        using var cmd = new SqlCommand("SELECT Id,Login,DisplayName,Role,IsActive FROM service_center.Users ORDER BY DisplayName", c);
+        using var cmd = new SqlCommand("SELECT Id,Login,DisplayName,Role,IsActive FROM service_center.Users WHERE Role<>N'Customer' ORDER BY DisplayName", c);
         using var r = await cmd.ExecuteReaderAsync();
         var items = new List<Employee>();
         while (await r.ReadAsync())
@@ -136,15 +173,23 @@ public sealed class SqlAuthService : IAuthService
     public async Task SaveEmployeeAsync(EmployeeEdit edit)
     {
         string login = PasswordHasher.NormalizeLogin(edit.Login), name = WorkflowRules.Required(edit.DisplayName, "Ф. И. О.", 150);
-        if (!Enum.IsDefined(edit.Role))
+        if (!Enum.IsDefined(edit.Role) || edit.Role == UserRole.Customer)
             throw new ArgumentException("Выберите роль.");
         PasswordDigest? digest = null;
         if (edit.Id == 0 || edit.NewPassword.Length > 0)
-            digest = await Task.Run(() => PasswordHasher.Hash(edit.NewPassword));
+            digest = await PasswordHasher.HashAsync(edit.NewPassword);
         await initialize();
         await using var c = await createDatabase().OpenAsync();
         using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         var user = await authorization.RequireAsync(c, tx, UserRole.Administrator);
+        if (edit.Id > 0)
+        {
+            using var customer = new SqlCommand("SELECT COUNT(*) FROM service_center.Users WHERE Id=@id AND Role=N'Customer'", c, tx);
+            customer.Parameters.AddWithValue("@id", edit.Id);
+            if (Convert.ToInt32(await customer.ExecuteScalarAsync()) > 0)
+                throw new UnauthorizedAccessException("Клиента нельзя превратить в сотрудника или изменить через карточку сотрудника.");
+        }
+
         if (edit.Id == user.Id && (!edit.IsActive || edit.Role != UserRole.Administrator || edit.NewPassword.Length > 0))
             throw new ArgumentException("Свою роль и активность менять нельзя. Для своего пароля используйте «Сменить пароль».");
         if (edit.Id > 0 && (!edit.IsActive || edit.Role != UserRole.Master))
@@ -186,7 +231,7 @@ public sealed class SqlAuthService : IAuthService
     /// <summary>Меняет собственный пароль после проверки старого.</summary><param name = "oldPassword">Старый пароль.</param><param name = "newPassword">Новый.</param>
     public async Task ChangePasswordAsync(string oldPassword, string newPassword)
     {
-        var digest = await Task.Run(() => PasswordHasher.Hash(newPassword));
+        var digest = await PasswordHasher.HashAsync(newPassword);
         await initialize();
         await using var c = await createDatabase().OpenAsync();
         using var tx = c.BeginTransaction();

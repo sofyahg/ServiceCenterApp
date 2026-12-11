@@ -7,6 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../../ServiceCenterApp.csproj" />
     <None Include="../../Server.txt" Link="Server.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../Data/Migrations/002_FullApplication.sql" Link="Data/Migrations/002_FullApplication.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Data/Migrations/*.sql" Link="Data/Migrations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -17,7 +17,7 @@ public sealed class RequestsViewModel : ScreenViewModel
     {
         this.facade = facade;
         this.dialogs = dialogs;
-        CanCreate = session.Current != null && WorkflowRules.IsCoordinator(session.Current.Role);
+        CanCreate = session.Current != null && (WorkflowRules.IsCoordinator(session.Current.Role) || session.Current.Role == UserRole.Customer);
         LoadCommand = Command(LoadAsync);
         NewCommand = Command(async () =>
         {
@@ -198,7 +198,7 @@ public sealed class OverviewViewModel : ScreenViewModel
         var items = await facade.GetRequestsAsync("");
         TotalCount = items.Count;
         OpenCount = items.Count(x => x.Status is not (RepairStatus.Closed or RepairStatus.Cancelled));
-        NewCount = items.Count(x => x.Status == RepairStatus.New);
+        NewCount = items.Count(x => x.Status is RepairStatus.New or RepairStatus.Submitted);
         ReadyCount = items.Count(x => x.Status == RepairStatus.Ready);
         Selected = null;
         Recent.Clear();
@@ -209,7 +209,7 @@ public sealed class OverviewViewModel : ScreenViewModel
     }
 }
 
-/// <summary>Отчёт за период приёма заявок с выгрузкой CSV.</summary>
+/// <summary>Отчёт за период создания заявок с выгрузкой CSV.</summary>
 public sealed class ReportsViewModel : ScreenViewModel
 {
     private DateTime? from = DateTime.Today.AddDays(-30), to = DateTime.Today;
@@ -249,7 +249,7 @@ public sealed class ReportsViewModel : ScreenViewModel
         StatusTotals.Clear();
         foreach (var status in Enum.GetValues<RepairStatus>())
             StatusTotals.Add(new(Labels.Status(status), list.Count(x => x.Status == status)));
-        StatusMessage = $"Отчёт сформирован. Заявок за период приёма: {Total}.";
+        StatusMessage = $"Отчёт сформирован. Заявок за период создания: {Total}.";
     }
 }
 

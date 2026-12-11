@@ -4,6 +4,8 @@ namespace ServiceCenterApp.Services;
 /// <summary>Вход, первоначальная настройка и управление сотрудниками.</summary>
 public interface IAuthService
 {
+    /// <summary>Создаёт личный кабинет только с ролью клиента; роль не принимается из формы.</summary>
+    Task<AuthenticatedUser> RegisterCustomerAsync(string login, string name, string phone, string password);
     /// <summary>Проверяет, требуется ли первоначальная настройка.</summary>
     Task<bool> NeedsSetupAsync();
     /// <summary>Создаёт первого администратора.</summary><param name = "login">Логин.</param><param name = "name">Имя.</param><param name = "password">Заданный пользователем пароль.</param>

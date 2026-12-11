@@ -7,6 +7,21 @@ namespace ServiceCenterApp.Tests;
 /// <summary>Проверяет доступность разделов и восстановление состояния с учётом роли.</summary>
 public sealed class WorkspaceRoleTests
 {
+    [Fact]
+    public async Task CustomerHasOwnCabinetWithoutEmployeeSections()
+    {
+        var f = new Fixture(UserRole.Customer, new WorkspaceState(Page: "Reports"));
+        Assert.True(f.Vm.CanCreate);
+        Assert.True(f.Vm.DevicesCommand.CanExecute(null));
+        Assert.True(f.Vm.NewRequestCommand.CanExecute(null));
+        Assert.False(f.Vm.ClientsCommand.CanExecute(null));
+        Assert.False(f.Vm.EmployeesCommand.CanExecute(null));
+        Assert.False(f.Vm.ReportsCommand.CanExecute(null));
+        await f.Vm.InitializeCommand.ExecuteAsync();
+        Assert.True(f.Vm.IsHome);
+        Assert.Equal("Мои заявки", f.Vm.RequestNavLabel);
+    }
+
     /// <summary>Мастер не получает команды приёмщика и администратора.</summary>
     [Fact]
     public async Task MasterCannotOpenRestrictedSectionsOrCreateRequest()
@@ -136,6 +151,7 @@ public sealed class WorkspaceRoleTests
 
     private sealed class Auth : IAuthService
     {
+        public Task<AuthenticatedUser> RegisterCustomerAsync(string login, string name, string phone, string password) => throw new NotSupportedException();
         public Task<bool> NeedsSetupAsync() => Task.FromResult(false);
         public Task<AuthenticatedUser> CreateFirstAdminAsync(string login, string name, string password) => throw new NotSupportedException();
         public Task<AuthenticatedUser> LoginAsync(string login, string password) => throw new NotSupportedException();

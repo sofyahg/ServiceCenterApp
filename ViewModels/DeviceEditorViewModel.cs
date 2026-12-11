@@ -35,17 +35,19 @@ public sealed class DeviceEditorViewModel : EditorViewModel
             Clients.Clear();
             foreach (var c in list)
                 Clients.Add(c);
+            if (original == null && list.Count == 1)
+                ClientId = list[0].Id;
             OnPropertyChanged(nameof(ClientId));
-            StatusMessage = list.Count == 0 ? "Сначала добавьте клиента в основном окне." : "Укажите устройство и комплектность при приёме.";
+            StatusMessage = list.Count == 0 ? "Сначала добавьте клиента в основном окне." : "Укажите тип инструмента, модель и комплектность. Если есть обращение, изменение карточки клиентом ограничено.";
         });
         SaveCommand = Command(async () =>
         {
             await facade.SaveDeviceAsync(new(original?.Id ?? 0, ClientId, DeviceType, Manufacturer, Model, SerialNumber, Appearance, Equipment, original?.Version ?? []));
             Finish();
-        });
+        }, () => ClientId > 0 && !string.IsNullOrWhiteSpace(DeviceType) && !string.IsNullOrWhiteSpace(Model));
     }
 
-    public string Title => original == null ? "Новое устройство" : $"Устройство № {original.Id}";
+    public string Title => original == null ? "Новый инструмент" : $"Инструмент № {original.Id}";
     public ObservableCollection<Client> Clients { get; } = new();
     public AsyncRelayCommand LoadCommand { get; }
     public AsyncRelayCommand SaveCommand { get; }

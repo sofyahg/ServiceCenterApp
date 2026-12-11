@@ -7,11 +7,25 @@ public sealed record PasswordDigest(byte[] Hash, byte[] Salt, int Iterations);
 public static class PasswordHasher
 {
     public const int DefaultIterations = 600000;
+    /// <summary>Возвращает подсказку для формы без создания исключения.</summary><param name = "password">Новый пароль.</param>
+    public static string GetValidationError(string? password)
+    {
+        return string.IsNullOrEmpty(password) || password.Length < 10 || password.Length > 128 || !password.Any(char.IsLetter) || !password.Any(char.IsDigit) ? "Пароль: 10–128 символов, хотя бы одна буква и одна цифра." : "";
+    }
+
     /// <summary>Проверяет новый пароль.</summary><param name = "password">Новый пароль.</param>
     public static void Validate(string password)
     {
-        if (password.Length < 10 || password.Length > 128 || !password.Any(char.IsLetter) || !password.Any(char.IsDigit))
-            throw new ArgumentException("Пароль: 10–128 символов, хотя бы одна буква и одна цифра.");
+        string error = GetValidationError(password);
+        if (error.Length > 0)
+            throw new ArgumentException(error);
+    }
+
+    /// <summary>Проверяет ввод до фонового вычисления, затем вычисляет хеш без блокировки окна.</summary><param name = "password">Новый пароль.</param>
+    public static Task<PasswordDigest> HashAsync(string password)
+    {
+        Validate(password);
+        return Task.Run(() => Hash(password));
     }
 
     /// <summary>Создаёт хеш; исходный пароль не сохраняется.</summary><param name = "password">Новый пароль.</param>
@@ -35,8 +49,16 @@ public static class PasswordHasher
     public static string NormalizeLogin(string login)
     {
         login = login.Trim().ToLowerInvariant();
-        if (login.Length is < 3 or > 60 || login.Any(c => !(c is >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '-')))
-            throw new ArgumentException("Логин: 3–60 латинских букв, цифры, точка, дефис или подчёркивание.");
+        string error = GetLoginValidationError(login);
+        if (error.Length > 0)
+            throw new ArgumentException(error);
         return login;
+    }
+
+    /// <summary>Проверяет формат логина для первоначальной настройки и карточки сотрудника.</summary><param name = "login">Логин.</param>
+    public static string GetLoginValidationError(string? login)
+    {
+        login = (login ?? "").Trim().ToLowerInvariant();
+        return login.Length is < 3 or > 60 || login.Any(c => !(c is >= 'a' and <= 'z' or >= '0' and <= '9' or '.' or '_' or '-')) ? "Логин: 3–60 латинских букв, цифры, точка, дефис или подчёркивание." : "";
     }
 }

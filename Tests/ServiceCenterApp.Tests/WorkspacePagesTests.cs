@@ -7,6 +7,73 @@ namespace ServiceCenterApp.Tests;
 /// <summary>Проверяет действующие страницы и редакторы полного приложения.</summary>
 public sealed class WorkspacePagesTests
 {
+    [Fact]
+    public async Task CustomerSendsOnlySubmittedRequest()
+    {
+        var f = new Fixture(UserRole.Customer);
+        var vm = new RequestEditorViewModel(f.Facade, f.Session, null, f.Logger);
+        await vm.LoadCommand.ExecuteAsync();
+        Assert.Equal(RepairStatus.Submitted, vm.Status);
+        Assert.True(vm.CanChooseDevice);
+        Assert.False(vm.CanChangeIntake);
+        Assert.Single(vm.StatusOptions);
+        vm.DeviceId = 1;
+        vm.Problem = "Искрит двигатель дрели";
+        await vm.SaveCommand.ExecuteAsync();
+        Assert.True(vm.WasSaved);
+        Assert.Null(f.Facade.LastSaved!.MasterId);
+        Assert.Null(f.Facade.LastSaved.EstimatedCost);
+    }
+
+    [Fact]
+    public async Task CustomerCanCancelSubmittedButCannotEditRepairFields()
+    {
+        var f = new Fixture(UserRole.Customer);
+        f.Facade.Items[0] = f.Facade.Items[0] with
+        {
+            Status = RepairStatus.Submitted
+        };
+        var vm = new RequestEditorViewModel(f.Facade, f.Session, 1, f.Logger);
+        await vm.LoadCommand.ExecuteAsync();
+        Assert.False(vm.CanEdit);
+        Assert.False(vm.CanChangeIntake);
+        Assert.True(vm.CanCancel);
+        await vm.CancelRequestCommand.ExecuteAsync();
+        Assert.True(vm.WasSaved);
+        Assert.Equal(RepairStatus.Cancelled, f.Facade.LastSaved!.Status);
+    }
+
+    [Fact]
+    public async Task EmptyDeviceListExplainsNextStepsAndBlocksSave()
+    {
+        var f = new Fixture();
+        f.Facade.NoDevices = true;
+        var vm = new RequestEditorViewModel(f.Facade, f.Session, null, f.Logger);
+        await vm.LoadCommand.ExecuteAsync();
+        Assert.True(vm.NeedsDevice);
+        Assert.False(vm.HasDevices);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        Assert.Contains("Клиенты", vm.StatusMessage);
+        Assert.Contains("Инструменты", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task RequestRequiresDeviceAndProblemAndDoesNotDuplicateChoices()
+    {
+        var f = new Fixture();
+        var vm = new RequestEditorViewModel(f.Facade, f.Session, null, f.Logger);
+        await vm.LoadCommand.ExecuteAsync();
+        await vm.LoadCommand.ExecuteAsync();
+        Assert.Single(vm.Devices);
+        Assert.False(vm.NeedsDevice);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+        vm.DeviceId = 1;
+        vm.Problem = "Не включается";
+        Assert.True(vm.SaveCommand.CanExecute(null));
+        await vm.SaveCommand.ExecuteAsync();
+        Assert.True(vm.WasSaved);
+    }
+
     /// <summary>Обзор рассчитывает показатели по возвращённым службой заявкам.</summary>
     [Fact]
     public async Task OverviewCalculatesRealStatusCounts()
@@ -239,6 +306,7 @@ public sealed class WorkspacePagesTests
         private readonly UserSession session;
         public List<RepairRequest> Items { get; } = new();
         public bool FailLoad { get; set; }
+        public bool NoDevices { get; set; }
         public int DeviceLoads { get; private set; }
         public RequestEdit? LastSaved { get; private set; }
 
@@ -259,7 +327,7 @@ public sealed class WorkspacePagesTests
         public Task<IReadOnlyList<Device>> GetDevicesAsync(string search)
         {
             DeviceLoads++;
-            return Task.FromResult<IReadOnlyList<Device>>([Fixture.Device]);
+            return Task.FromResult<IReadOnlyList<Device>>(NoDevices ? [] : [Fixture.Device]);
         }
 
         public Task<int> SaveDeviceAsync(DeviceEdit edit) => Task.FromResult(1);

@@ -87,11 +87,12 @@ public sealed class WpfWorkspaceDialogs : IWorkspaceDialogs
             PagePadding = new Thickness(44),
             ColumnWidth = 800
         };
-        document.Blocks.Add(new Paragraph(new Run("СВОЙ СЕРВИС — КВИТАНЦИЯ")) { FontSize = 23, FontWeight = FontWeights.Bold });
+        document.Blocks.Add(new Paragraph(new Run((r.ReceivedAtUtc.HasValue ? "СВОЙ СЕРВИС — КВИТАНЦИЯ" : "СВОЙ СЕРВИС — ОБРАЩЕНИЕ"))) { FontSize = 23, FontWeight = FontWeights.Bold });
         foreach (string text in new[]
         {
             r.Number + " · " + r.StatusName,
-            "Принято: " + r.CreatedAt.ToString("dd.MM.yyyy HH:mm"),
+            "Обращение создано: " + r.CreatedAt.ToString("dd.MM.yyyy HH:mm"),
+            r.ReceivedAtUtc.HasValue ? "Принято в сервис: " + DateTime.SpecifyKind(r.ReceivedAtUtc.Value, DateTimeKind.Utc).ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "Инструмент ещё не принят в сервис.",
             "Клиент: " + r.ClientName,
             "Телефон: " + r.ClientPhone,
             "Устройство: " + r.DeviceName,
@@ -132,9 +133,10 @@ public sealed class WpfWorkspaceDialogs : IWorkspaceDialogs
     public async Task ExportRequestsAsync(IReadOnlyList<RepairRequest> requests)
     {
         // Повторная проверка не позволяет выгрузить старые строки после смены роли или назначения.
-        var ids=requests.Select(x=>x.Id).ToHashSet();
-        var current=(await facade.GetRequestsAsync("")).Where(x=>ids.Contains(x.Id)).ToArray();
-        if(current.Length==0)throw new ArgumentException("Выбранные данные больше не доступны. Обновите отчёт.");
+        var ids = requests.Select(x => x.Id).ToHashSet();
+        var current = (await facade.GetRequestsAsync("")).Where(x => ids.Contains(x.Id)).ToArray();
+        if (current.Length == 0)
+            throw new ArgumentException("Выбранные данные больше не доступны. Обновите отчёт.");
         var dialog = new SaveFileDialog
         {
             Title = "Экспорт отчёта",
@@ -147,5 +149,5 @@ public sealed class WpfWorkspaceDialogs : IWorkspaceDialogs
     }
 
     /// <summary>Открывает краткую инструкцию сотрудника.</summary>
-    public void ShowHelp() => MessageBox.Show(Application.Current.MainWindow, "ПРИЁМЩИК\n1. Добавьте клиента.\n2. Добавьте его устройство и комплектность.\n3. Создайте заявку, опишите неисправность и назначьте мастера.\n4. После ремонта выдайте устройство: «Готова к выдаче» → «Выдана».\n\nМАСТЕР\nВ разделе заявок доступны только назначенные вам обращения. Заполните диагностику, затем работы и итоговую стоимость. Меняйте этап последовательно.\n\nАДМИНИСТРАТОР\nСоздавайте сотрудников и задавайте роли в разделе «Сотрудники». Для увольнения отключайте запись; историю не удаляйте.\n\nИстория и квитанция открываются из списка заявок. Отчёт можно выгрузить в CSV.", "Как пользоваться");
+    public void ShowHelp() => MessageBox.Show(Application.Current.MainWindow, "КЛИЕНТ\nНа экране входа выберите «Я клиент — создать кабинет». После регистрации откройте «Мой инструмент», добавьте тип, модель и комплектность. Нажмите «Оставить заявку», выберите инструмент и опишите поломку. Статус «Отправлена» означает обращение, а не физический приём инструмента. Обновляйте список, чтобы увидеть изменения. До приёма можно отменить обращение.\n\nПРИЁМЩИК И АДМИНИСТРАТОР\nДля обращения клиента: после осмотра смените «Отправлена» на «Принята». Для визита без обращения: выберите или создайте клиента, добавьте его инструмент и нажмите «Заявка от клиента». Для зарегистрированного клиента выбирайте его существующую карточку: тогда ремонт будет виден в кабинете. Назначьте мастера. После ремонта выдайте инструмент: «Готова к выдаче» → «Выдана».\n\nМАСТЕР\nДоступны только назначенные вам ремонты. После приёма инструмента заполните диагностику, работы и итоговую стоимость. Этапы идут последовательно. Стоимость и объём работ согласуются с владельцем через сотрудника сервиса.\n\nСОТРУДНИКИ\nАдминистратор создаёт и отключает сотрудников. Удаление истории не предусмотрено. Отчёты доступны сотрудникам, клиент видит только свои заявки.\n\nИстория и квитанция открываются из списка заявок. Для актуальных данных используйте «Файл → Обновить».", "Как пользоваться");
 }

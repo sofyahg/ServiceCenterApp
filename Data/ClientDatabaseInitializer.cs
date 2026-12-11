@@ -32,6 +32,10 @@ public sealed class ClientDatabaseInitializer
             await new Database(server, "master").ExecuteAsync($"IF DB_ID(N'{catalog}') IS NULL CREATE DATABASE [{catalog}];");
             string sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Data", "Migrations", "002_FullApplication.sql"));
             await new Database(server, catalog).ExecuteAsync(sql);
+            string portalSql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Data", "Migrations", "003_CustomerPortal.sql"));
+            await new Database(server, catalog).ExecuteAsync(portalSql);
+            string intakeSql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Data", "Migrations", "004_ReceivedAt.sql"));
+            await new Database(server, catalog).ExecuteAsync(intakeSql);
             initializedServer = server;
         }
         finally
